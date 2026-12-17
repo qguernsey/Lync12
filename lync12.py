@@ -232,10 +232,18 @@ class Lync12Result(object):
         return self.data
 
 
+def _read_response(ser):
+    # A single large read lets inter_byte_timeout=0.05s do its job: we wait up
+    # to 4s for the first byte (command latency), then return ~50ms after the
+    # last byte arrives. Breaking on 0xFF mid-stream caused stale bytes to
+    # remain in the buffer when hardware sends data after its 0xFF marker.
+    return ser.read(8192)
+
+
 class Lync12Command(object):
     def __init__(self, command_hex, rx_bytes, name, wait_time=0):
         self.command = ByteUtils.to_byte_array(command_hex)
-        self.rx_bytes = rx_bytes
+        self.rx_bytes = rx_bytes  # retained for reference / debug only
         self.result = None
         self.name = name
         self.zone_states = []
@@ -252,8 +260,9 @@ class Lync12Command(object):
     def execute(self, ser):
         """ execute the command and returns the result """
         logger.debug(str(self.command))
+        ser.reset_input_buffer()
         ser.write(self.command)
-        self.result = ser.read(self.rx_bytes)
+        self.result = _read_response(ser)
 
         logger.debug(str(self.result))
 
