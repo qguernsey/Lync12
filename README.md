@@ -46,6 +46,7 @@ docker compose --profile hardware up
 | `CACHE_TIMEOUT`        | `300`          | Zone status cache TTL in seconds             |
 | `POLL_INTERVAL`        | `60`           | Seconds between background status reads (`0` disables) |
 | `LOG_LEVEL`            | `INFO`         | Logging level                                |
+| `LYNC12_REPLY_GAP`     | `0.1`          | Seconds of quiet line that end a reply; raise it if `lync12_zones_reported` drops below 12 |
 | `MQTT_ENABLED`         | —              | Set to `true` to enable the MQTT bridge      |
 | `MQTT_BROKER`          | `localhost`    | MQTT broker hostname or IP                   |
 | `MQTT_PORT`            | `1883`         | MQTT broker port                             |
@@ -84,7 +85,7 @@ MP3 actions: `play`, `stop`, `back`, `forward`, `repeaton`, `repeatoff`
 |---|---|
 | `lync12_last_success_timestamp_seconds` | When the controller last answered with a reply that parsed |
 | `lync12_commands_total{command, outcome}` | Commands sent, by kind (`state`, `power`, `set_volume`, …) and outcome: `ok`, `empty_reply` (port open, nothing came back: controller off or cable out), `parse_error`, `serial_error` (port missing or failed: USB adapter) |
-| `lync12_command_duration_seconds` | Time from writing a command to parsing its reply; about 4 s means the read timed out |
+| `lync12_command_duration_seconds` | Time from waiting for the serial port to parsing the reply, including the lock wait and the settle time after a power command. A reply ends after `LYNC12_REPLY_GAP` of quiet line, so a normal command takes about 0.1 s plus the reply's transmission time; about 4 s means no reply came (`empty_reply`) |
 | `lync12_zones_reported` | Zones in the last status reply: 12 on a Lync12, 0 if the reply was empty |
 | `lync12_serial_open` | Whether the serial port is open |
 | `lync12_mqtt_connected` | Whether the MQTT bridge is connected; present only when `MQTT_ENABLED` is set |
