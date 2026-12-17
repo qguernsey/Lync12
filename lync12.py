@@ -5,6 +5,7 @@ import json
 import copy
 import math
 import logging
+import os
 
 logger = logging.getLogger(__name__)
 
@@ -232,12 +233,41 @@ class Lync12Result(object):
         return self.data
 
 
+# How long the line must stay quiet, after the first byte, before a reply is
+# taken as complete. At 38400 baud a byte takes 0.26 ms, so 0.1 s is a gap of
+# several hundred bytes; the status reply arrives as one continuous burst.
+REPLY_GAP = float(os.environ.get('LYNC12_REPLY_GAP', 0.1))
+# Upper bound on one reply once it has started, so a line that never goes
+# quiet cannot hold the serial lock forever.
+REPLY_MAX = 8.0
+
+
 def _read_response(ser):
-    # A single large read lets inter_byte_timeout=0.05s do its job: we wait up
-    # to 4s for the first byte (command latency), then return ~50ms after the
-    # last byte arrives. Breaking on 0xFF mid-stream caused stale bytes to
-    # remain in the buffer when hardware sends data after its 0xFF marker.
-    return ser.read(8192)
+    """Read one reply: wait up to ser.timeout for the first byte, then read
+    until the line has been quiet for REPLY_GAP seconds.
+
+    This used to be a single ser.read(8192) relying on inter_byte_timeout to
+    return early. pyserial's POSIX read() ignores inter_byte_timeout (it only
+    sets VTIME, int(0.05 * 10) == 0), so every command waited out the whole
+    4 s timeout. Reading on until the gap still drains any bytes the hardware
+    sends after its 0xFF marker, which is why the reply is not cut at 0xFF.
+    """
+    first = ser.read(1)
+    if not first:
+        return b''
+    data = bytearray(first)
+    timeout = ser.timeout
+    ser.timeout = REPLY_GAP
+    try:
+        deadline = time.monotonic() + REPLY_MAX
+        while time.monotonic() < deadline:
+            chunk = ser.read(max(1, ser.in_waiting))
+            if not chunk:
+                break
+            data.extend(chunk)
+    finally:
+        ser.timeout = timeout
+    return bytes(data)
 
 
 class Lync12Command(object):

@@ -69,7 +69,9 @@ def _command_kind(name):
 def _get_serial():
     global _ser
     if _ser is None or not _ser.is_open:
-        _ser = serial.Serial(_serial_port, 38400, timeout=4, inter_byte_timeout=0.05)
+        # timeout is the wait for the first byte of a reply; lync12._read_response
+        # ends the reply on a quiet line, not on this timeout.
+        _ser = serial.Serial(_serial_port, 38400, timeout=4)
     return _ser
 
 
